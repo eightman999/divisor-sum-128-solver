@@ -11,6 +11,8 @@ with the seven-base deterministic Miller-Rabin test (exact below
 ``2**64``), split composites with Brent's variant of Pollard's rho, and
 fold the factorisation ``n = prod p**e`` into
 ``sigma(n) = prod (p**(e+1) - 1) // (p - 1)``.
+Repeated numbers within a batch are computed once and reused from a
+cache.
 """
 
 import os
