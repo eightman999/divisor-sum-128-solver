@@ -2,7 +2,8 @@
 # Primality uses deterministic Miller-Rabin with bases valid for n < 2^64.
 # Composite factors are split with Brent's variant of Pollard's rho, then
 # collected into prime factor counts. The answer is the product over each
-# prime power of (p^(e+1) - 1) / (p - 1).
+# prime power of (p^(e+1) - 1) / (p - 1). Repeated numbers in a batch are
+# computed once and reused from a cache.
 import os
 from math import gcd
 from random import Random
