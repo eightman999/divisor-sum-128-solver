@@ -1,32 +1,44 @@
-# Computes sigma(n), the sum of divisors, for 64-bit integers.
-# Primality uses deterministic Miller-Rabin with bases valid for n < 2^64.
-# Composite factors are split with Brent's variant of Pollard's rho, then
-# collected into prime factor counts. The answer is the product over each
-# prime power of (p^(e+1) - 1) / (p - 1). Repeated numbers in a batch are
-# computed once and reused from a cache.
+"""Sum-of-divisors solver for batches of large integers.
+
+For every ``*.in`` file found in the input directory, the first token is a
+count and the next tokens are the integers to process (up to 128 values,
+each below 2^62).  Each number is split into its prime factorisation via
+deterministic Miller-Rabin primality testing and Brent's variant of
+Pollard's rho; sigma(n) is then the product, over each prime power p^e,
+of the geometric sum (p**(e+1) - 1) // (p - 1).  Results are written one
+per line to a same-named ``*.out`` file in the output directory.
+"""
+
 import os
 from math import gcd
 from random import Random
 
-# Deterministic Miller-Rabin for 64-bit integers.
-def is_probable_prime(n):
+# Witnesses that make Miller-Rabin deterministic for every n < 2^64.
+_MR_WITNESSES = (2, 325, 9375, 28178, 450775, 9780504, 1795265022)
+
+# Trial-division prefix: cheap to check and short-circuits most inputs.
+_TRIAL_PRIMES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
+
+
+def is_prime(n):
+    """Deterministic primality test valid for all n < 2^64."""
     if n < 2:
         return False
-    for p in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37):
+    for p in _TRIAL_PRIMES:
         if n % p == 0:
             return n == p
-    d = n - 1
-    r = 0
-    while d % 2 == 0:
-        d //= 2
-        r += 1
-    for a in (2, 325, 9375, 28178, 450775, 9780504, 1795265022):
+    odd_part = n - 1
+    twos = 0
+    while odd_part % 2 == 0:
+        odd_part //= 2
+        twos += 1
+    for a in _MR_WITNESSES:
         if a % n == 0:
             continue
-        x = pow(a, d, n)
+        x = pow(a, odd_part, n)
         if x == 1 or x == n - 1:
             continue
-        for _ in range(r - 1):
+        for _ in range(twos - 1):
             x = x * x % n
             if x == n - 1:
                 break
@@ -34,9 +46,12 @@ def is_probable_prime(n):
             return False
     return True
 
-_rng = Random(987654321)
 
-def pollard(n):
+_rng = Random(123456789)
+
+
+def find_factor(n):
+    """Return a non-trivial factor of composite n using Brent's rho."""
     if n % 2 == 0:
         return 2
     if n % 3 == 0:
@@ -72,39 +87,44 @@ def pollard(n):
                 continue
         return g
 
-def factor_counts(n, counts):
+
+def collect_factors(n, bag):
+    """Split n into primes, accumulating counts in ``bag``."""
     if n == 1:
         return
-    if is_probable_prime(n):
-        counts[n] = counts.get(n, 0) + 1
+    if is_prime(n):
+        bag[n] = bag.get(n, 0) + 1
         return
-    d = pollard(n)
-    factor_counts(d, counts)
-    factor_counts(n // d, counts)
+    d = find_factor(n)
+    collect_factors(d, bag)
+    collect_factors(n // d, bag)
 
-def sigma(x):
-    if x == 1:
+
+def sigma(n):
+    """Sum of all positive divisors of n."""
+    if n == 1:
         return 1
-    counts = {}
-    factor_counts(x, counts)
-    total = 1
-    for p, e in counts.items():
-        total *= (p ** (e + 1) - 1) // (p - 1)
-    return total
+    bag = {}
+    collect_factors(n, bag)
+    answer = 1
+    for p, e in bag.items():
+        answer *= (p ** (e + 1) - 1) // (p - 1)
+    return answer
+
 
 def solve_text(text):
     nums = [int(t) for t in text.split()]
     if not nums:
         return ""
-    n = nums[0]
-    xs = nums[1:1 + n]
-    cache = {}
-    out = []
-    for x in xs:
-        if x not in cache:
-            cache[x] = str(sigma(x))
-        out.append(cache[x])
-    return "\n".join(out) + "\n"
+    values = nums[1:1 + nums[0]]
+    memo = {}
+    lines = []
+    for v in values:
+        if v not in memo:
+            memo[v] = str(sigma(v))
+        lines.append(memo[v])
+    return "\n".join(lines) + "\n"
+
 
 def main():
     in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
@@ -117,6 +137,7 @@ def main():
             text = f.read()
         with open(os.path.join(out_dir, name[:-3] + ".out"), "w") as f:
             f.write(solve_text(text))
+
 
 if __name__ == "__main__":
     main()
